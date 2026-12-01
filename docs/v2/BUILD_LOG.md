@@ -772,3 +772,44 @@ search engines return nothing; making the web step retry would add 10+ seconds t
 - GitHub: description and topics updated (LaBSE out; LangChain, Qdrant, hybrid search, BM25, Hindi, public health,
   retrieval-augmented generation in).
 - Resume bullets drafted for his approval (internship data folder); no resume changed yet.
+
+## Follow-up questions keep the topic (2026-12-01, after v2)
+
+A live test on 2026-11-29 (4 chats on the site) found that follow-up questions often lost the topic:
+"बच्चों में क्या अलग होता है?" after dengue was answered about other illnesses, "इससे बचाव कैसे करें?" after
+chikungunya was answered about iron-rich food, and "how to prevent it?" after malaria repeated how malaria spreads.
+
+Why: the models answer each message on their own; the only memory is the session's last question. A word list
+("it", "iske", "इसके"...) decided what was a follow-up, so many natural follow-ups were missed, and when one was
+found, the old question was glued in front of the new one, so search and the answer model focused on the old one.
+
+Fix (Salman chose "rules + model", 2026-12-01):
+- `app/retrieval/rewrite.py` `standalone_question`: Gemma 3 27B (the model that already writes the English search
+  question) gets the previous question and the new message and writes ONE complete English question, adding the
+  previous topic only when the new message continues it ("how to prevent it?" -> "How is malaria prevented?";
+  "What is ORS?" after dengue stays "What is ORS?").
+- `app/pipeline.py`: the model is asked only for short messages (12 words or fewer) within 10 minutes of the last
+  question that do not plainly name a new disease; the complete question is saved, so chains keep the topic. If the
+  model fails, the old word rule runs (with more words: इससे, isse, yahi, बच्चों...), now with the new question first.
+  The answer language still comes from the user's own message.
+- Tests: `tests/test_follow_up.py` (24 tests, fake model), `tests/conftest.py` (no test calls Bedrock).
+- Evaluation: `eval/followup_eval.py` + `eval/golden_followup.yaml`, 23 chats (49 turns, EN/HI/Hinglish/mixed,
+  8 traps where the topic must NOT carry over). Run 1 found one trap failing ("how to make ORS at home?" after
+  hepatitis got "for hepatitis"); the prompt got a rule and an example for "a message that names its own subject is a
+  new question"; 3 more traps (21-23) were added after that run to check it on cases it was not tuned on.
+
+| | old code (main bb96081) | new code |
+|---|---|---|
+| Follow-ups that kept the topic | 10/18 | 18/18 |
+| Traps (no wrong carry-over) | 7/8 | 8/8 |
+| Turns with a cited answer | 48/49 | 49/49 |
+| Median seconds per follow-up | 2.2 | 2.0 |
+
+The old code's 10/18 is generous: "How is malaria spread? how to prevent it?" counts as keeping the topic, but its
+answer was about spread. Results: `eval/results/followup_before.md`, `eval/results/followup_after.md`.
+
+No regressions: 568 tests pass (544 + 24 new); `eval/final_eval.py` rerun on 2026-12-01 gives 49/50 end to end, the
+same as S6 (the miss is still q10, rabies vaccine free: not in the library), 0 doses, search hit@5 1.00 / 0.97.
+
+Open points: Hindi answers sometimes have spelling slips (लक्छन, आऊर, सकथे), in first questions and follow-ups;
+seen before this fix too. The "dast" (diarrhoea) question that matched a snake-bite myth (Fix 2) waits for his review.

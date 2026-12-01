@@ -88,6 +88,48 @@ def to_english(question: str, ask=_call_model) -> str:
     return english
 
 
+# --- follow-up questions ----------------------------------------------------------------------------------------
+# A model answers each message on its own; the chat history lives only in the app. Search runs before the answer
+# model, so a follow-up such as "how to prevent it?" must become a complete question ("How to prevent malaria?")
+# BEFORE searching, or the search finds random pages. Live test 2026-11-29: the old word-list joining lost the topic
+# in 3 of 5 follow-ups ("बच्चों में क्या अलग होता है?" after dengue, "इससे बचाव कैसे करें?" after chikungunya) and
+# "how to prevent it?" after malaria was answered as "how malaria spreads" because the joined text put the old
+# question first.
+STANDALONE_PROMPT = (
+    "You prepare questions for a health search engine. Read the previous question and the new message.\n"
+    "- If the new message continues the previous question (it says it / this / iske / इसका / इससे / yahi, or asks "
+    "about children, prevention, symptoms, treatment, food or spread without naming its own topic), rewrite it as "
+    "ONE complete English question that names the topic of the previous question.\n"
+    "- If the new message names a disease or topic together with 'it' or 'this', join both "
+    "(e.g. previous: dengue; new: 'is it the same as malaria?' -> 'Is dengue the same as malaria?').\n"
+    "- If the new message already names its own topic, or asks about something different, only translate it into "
+    "one plain English question. Do not add the previous topic. A message that names its own subject (ORS, a "
+    "vaccine, a food, hand washing, a medicine, another illness) and has no 'it' or 'this' is a NEW question "
+    "(e.g. previous: malaria; new: 'what is the vaccine schedule for babies?' -> "
+    "'What is the vaccine schedule for babies?').\n"
+    "Reply with the English question only, nothing else.\n\n"
+    "If a message uses one of these everyday Hindi words, this is its meaning: " + GLOSSARY + "\n\n"
+    "Previous question: {previous}\nNew message: {new}")
+
+
+def standalone_question(previous: str, new: str, ask=_call_model) -> str | None:
+    """The new message as one complete English question, using the previous question only when the new message
+    continues it. None when the model fails, is slow, or replies with something unusable (the caller then falls
+    back to a simple rule). `ask` takes the prompt and returns the reply; tests pass a fake one."""
+    try:
+        reply = ask(STANDALONE_PROMPT.format(previous=previous[:MAX_REWRITE_CHARS], new=new[:MAX_REWRITE_CHARS]))
+    except Exception:
+        return None
+    lines = [line for line in (reply or "").strip().splitlines() if line.strip()]
+    english = lines[0].replace("*", "").strip().strip('"').strip() if lines else ""
+    for prefix in ("Question:", "English question:", "Rewritten question:"):
+        if english.lower().startswith(prefix.lower()):
+            english = english[len(prefix):].strip()
+    if not english or len(english) > MAX_REWRITE_CHARS or needs_rewrite(english):
+        return None
+    return english
+
+
 @lru_cache(maxsize=512)
 def to_english_cached(question: str) -> str:
     """`to_english` with a memory of recent questions: when the library has no answer and the trusted-website

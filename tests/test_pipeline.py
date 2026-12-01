@@ -8,6 +8,7 @@ from app import pipeline
 from app.answer.chain import Answer
 from app.core import kb, safety_llm
 from app.core.session import Session
+from app.retrieval import rewrite
 
 kb.load()
 
@@ -26,6 +27,9 @@ class FakeAnswerer:
 @pytest.fixture()
 def run(monkeypatch):
     monkeypatch.setattr(safety_llm, "start", lambda text: None)  # no background model check in tests
+    # No model writes complete follow-up questions in these tests (None = model unavailable -> the word rule);
+    # tests/test_follow_up.py covers the model path.
+    monkeypatch.setattr(rewrite, "standalone_question", lambda previous, new: None)
     answerer = FakeAnswerer()
     session = Session("test")
 
@@ -109,7 +113,8 @@ def test_dose_questions_now_reach_the_library_and_its_dose_checks(run):
 def test_follow_up_is_joined_to_the_previous_question(run):
     run("What are the symptoms of dengue?")
     reply = run("aur bachchon mein?")
-    assert run.answerer.calls[-1] == ("What are the symptoms of dengue? aur bachchon mein?", "hinglish")
+    assert run.answerer.calls[-1] == (
+        "aur bachchon mein? (previous question: What are the symptoms of dengue?)", "hinglish")
     assert reply["meta"]["follow_up"] is True
 
 
@@ -172,4 +177,4 @@ def test_medicine_questions_about_a_guideline_disease_use_the_library(run, text)
 def test_follow_up_can_name_the_disease_for_a_medicine_question(run):
     run("What are the symptoms of dengue?")
     run("aur iske liye kaunsi dawai le sakte hain?")
-    assert run.answerer.calls[-1][0].startswith("What are the symptoms of dengue?")
+    assert "dengue" in run.answerer.calls[-1][0]
