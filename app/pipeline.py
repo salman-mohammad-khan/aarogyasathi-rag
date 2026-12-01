@@ -6,7 +6,7 @@
     4. fact-check request, or a sentence matching a known myth -> fact-check (S5: myths, library, websites)
     5. greeting                      -> greeting
     6. "which medicine should I take" without a guideline disease, or for an antibiotic -> "a doctor must choose"
-    7. everything else               -> v2: follow-up joining -> search (S2) -> cited answer (S3)
+    7. everything else               -> v2: follow-up -> complete question -> search (S2) -> cited answer (S3)
                                         -> if not covered: trusted website / labelled general info (S4b)
     In parallel with 7, the model safety check (Gemma) looks for emergencies the word rules missed; if it finds
     one, its emergency reply replaces the answer.
@@ -21,6 +21,7 @@ from app.answer import general
 from app.answer.chain import Answer
 from app.core import entities, guard, kb, language, safety, safety_llm
 from app.factcheck import verifier
+from app.retrieval import rewrite
 from app.retrieval.rewrite import question_language
 
 GREETINGS = {"hi", "hello", "hey", "namaste", "namaskar", "नमस्ते", "नमस्कार", "हैलो", "हाय"}
@@ -67,16 +68,22 @@ def needs_first_aid(text: str, red_flags: list[str]) -> bool:
 # --- follow-up questions ------------------------------------------------------------------------------------------
 FOLLOW_UP_MAX_WORDS = 7
 FOLLOW_UP_WINDOW_S = 600  # a follow-up must come within 10 minutes of the question it continues
+STANDALONE_MAX_WORDS = 12  # longer messages almost always carry their own topic, so no model call is made
+# Hindi words ending in a vowel sign (बच्चों) have no regex word boundary, so they end at a space or punctuation.
 _FOLLOW_UP_START = re.compile(
-    r"^(and|also|what about|how about|or|but|aur|ya|lekin|phir|to|toh|isme|ismein|iske|iska|uske|uska|usme|"
-    r"और|या|लेकिन|फिर|तो|इसमें|इसके|इसका|उसके|उसका|उसमें)\b", re.IGNORECASE)
+    r"^(?:(?:and|also|what about|how about|or|but|aur|ya|lekin|phir|to|toh|isme|ismein|iske|iska|uske|uska|usme|"
+    r"isse|isase|isko|usse|yahi|wahi|bacchon|bachchon|bachon|baccho)\b|"
+    r"(?:और|या|लेकिन|फिर|तो|इसमें|इसके|इसका|उसके|उसका|उसमें|इससे|उससे|इसको|यही|वही|बच्चों)(?=[\s?।,!.]|$))",
+    re.IGNORECASE)
 _FOLLOW_UP_WORDS = re.compile(
-    r"\b(it|this|that|they|them|these|those|iska|iski|iske|uska|uski|uske|isme|usme|ye|yeh|wo|woh)\b|"
-    r"इसका|इसकी|इसके|उसका|उसकी|उसके|इसमें|उसमें|यह|ये|वह|वो", re.IGNORECASE)
+    r"\b(it|this|that|they|them|these|those|iska|iski|iske|uska|uski|uske|isme|usme|ye|yeh|wo|woh|"
+    r"isse|isase|isko|usse|yahi|wahi)\b|"
+    r"इसका|इसकी|इसके|उसका|उसकी|उसके|इसमें|उसमें|इससे|उससे|इसको|यह|ये|वह|वो|यही|वही", re.IGNORECASE)
 
 
 def is_follow_up(text: str) -> bool:
-    """A short message that only makes sense with the previous question: "aur bachchon mein?", "what about it?"."""
+    """A short message that only makes sense with the previous question: "aur bachchon mein?", "what about it?".
+    Used when the model that writes the complete question is unavailable."""
     if len(text.split()) > FOLLOW_UP_MAX_WORDS:
         return False
     if _FOLLOW_UP_START.search(text.strip()):
@@ -86,12 +93,31 @@ def is_follow_up(text: str) -> bool:
     return bool(_FOLLOW_UP_WORDS.search(text)) and not names_topic
 
 
-def with_context(text: str, session) -> str:
-    """Join a follow-up to the previous question so search and the answer model see the whole question."""
+def may_continue(text: str) -> bool:
+    """Worth asking the model whether this message continues the previous question: a short message that does not
+    clearly name a new disease ("What is malaria?" after dengue is a new question; "is it the same as malaria?" is
+    not, because "it" points back)."""
+    if len(text.split()) > STANDALONE_MAX_WORDS:
+        return False
+    if entities.find_disease(text) is None:
+        return True
+    return bool(_FOLLOW_UP_START.search(text.strip()) or _FOLLOW_UP_WORDS.search(text))
+
+
+def with_context(text: str, session, standalone=None) -> str:
+    """The question to search and answer with. A follow-up becomes one complete question ("how to prevent it?"
+    after malaria -> "How to prevent malaria?"): the model writes it from the previous question; if the model is
+    unavailable, a word rule adds the previous question after the new one (the new question first, so the answer
+    model answers the new one)."""
     last = session.get("last_question")
     asked_at = session.get("last_question_at") or 0
-    if last and time.time() - asked_at < FOLLOW_UP_WINDOW_S and is_follow_up(text):
-        return f"{last.rstrip(' ?।')}? {text}"
+    if not last or time.time() - asked_at >= FOLLOW_UP_WINDOW_S or not may_continue(text):
+        return text
+    complete = (standalone or rewrite.standalone_question)(last, text)
+    if complete:
+        return complete
+    if is_follow_up(text):
+        return f"{text.rstrip(' ?।')}? (previous question: {last.rstrip(' ?।')}?)"
     return text
 
 

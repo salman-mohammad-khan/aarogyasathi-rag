@@ -1,0 +1,125 @@
+# Follow-up chats for eval/followup_eval.py (written 2026-12-01 after the 2026-11-29 live test).
+# Each chat is sent in one session, in order. For each turn:
+#   has:  every item must appear in the search query (case-insensitive); "a|b" means either word
+#   not:  none of these may appear (traps: a new topic must not carry the old one)
+# The first turn of each chat is a normal question; it is checked too, so a broken first answer is visible.
+chats:
+  - id: 1
+    name: English pronoun follow-up (live failure 2026-11-29)
+    turns:
+      - {m: "How is malaria spread?", has: [malaria]}
+      - {m: "how to prevent it?", has: [malaria, prevent]}
+  - id: 2
+    name: Hindi follow-up without a pointing word (live failure)
+    turns:
+      - {m: "डेंगू के लक्षण क्या हैं?", has: [dengue]}
+      - {m: "बच्चों में क्या अलग होता है?", has: [dengue, child]}
+  - id: 3
+    name: language switch EN -> Hinglish -> Hindi chain (live failure on turn 3)
+    turns:
+      - {m: "What is chikungunya?", has: [chikungunya]}
+      - {m: "iske lakshan kya hai?", has: [chikungunya, symptom]}
+      - {m: "इससे बचाव कैसे करें?", has: [chikungunya, prevent|protect|avoid]}
+  - id: 4
+    name: Hinglish diarrhoea follow-up
+    turns:
+      - {m: "dast ke lakshan kya hain", has: [diarrh]}
+      - {m: "isse kaise bachein?", has: [diarrh, prevent|avoid|protect]}
+  - id: 5
+    name: English three-turn chain
+    turns:
+      - {m: "What is tuberculosis?", has: [tuberculosis|tb]}
+      - {m: "is it curable?", has: [tuberculosis|tb]}
+      - {m: "how long does the treatment take?", has: [tuberculosis|tb, treatment]}
+  - id: 6
+    name: TRAP new short topic after dengue
+    turns:
+      - {m: "What are the symptoms of dengue?", has: [dengue]}
+      - {m: "What is ORS?", has: [ors], not: [dengue]}
+  - id: 7
+    name: TRAP topic change by naming a disease
+    turns:
+      - {m: "What is malaria?", has: [malaria]}
+      - {m: "What about typhoid?", has: [typhoid], not: [malaria]}
+  - id: 8
+    name: comparison with it + a new disease
+    turns:
+      - {m: "What is dengue?", has: [dengue]}
+      - {m: "is it the same as malaria?", has: [dengue, malaria]}
+  - id: 9
+    name: Hinglish pronoun follow-up
+    turns:
+      - {m: "TB kaise failta hai", has: [tb|tuberculosis]}
+      - {m: "iska ilaj kya hai", has: [tb|tuberculosis, treat|cure]}
+  - id: 10
+    name: Hindi pronoun follow-up
+    turns:
+      - {m: "मलेरिया कैसे फैलता है?", has: [malaria]}
+      - {m: "इसके लक्षण क्या हैं?", has: [malaria, symptom]}
+  - id: 11
+    name: what about children
+    turns:
+      - {m: "How to prevent heat stroke?", has: [heat]}
+      - {m: "what about children?", has: [heat, child]}
+  - id: 12
+    name: TRAP vaccine question after typhoid
+    turns:
+      - {m: "What are the symptoms of typhoid?", has: [typhoid]}
+      - {m: "Which vaccines does a newborn baby get?", has: [vaccin], not: [typhoid]}
+  - id: 13
+    name: follow-up about food
+    turns:
+      - {m: "What is anaemia?", has: [anaemia|anemia]}
+      - {m: "which foods help?", has: [anaemia|anemia|iron, food]}
+  - id: 14
+    name: Hinglish vaccine follow-up
+    turns:
+      - {m: "measles ke lakshan kya hain", has: [measles]}
+      - {m: "iska teeka kab lagta hai", has: [measles, vaccin]}
+  - id: 15
+    name: can it be prevented
+    turns:
+      - {m: "How does rabies spread?", has: [rabies]}
+      - {m: "can it be prevented?", has: [rabies, prevent]}
+  - id: 16
+    name: English then Hinglish follow-up
+    turns:
+      - {m: "What causes cholera?", has: [cholera]}
+      - {m: "isse kaise bache?", has: [cholera, prevent|avoid|protect]}
+  - id: 17
+    name: TRAP new task after hepatitis
+    turns:
+      - {m: "What is hepatitis?", has: [hepatitis]}
+      - {m: "how to make ORS at home?", has: [ors], not: [hepatitis]}
+  - id: 18
+    name: symptom question with it
+    turns:
+      - {m: "What is malaria?", has: [malaria]}
+      - {m: "does it cause fever?", has: [malaria, fever]}
+  - id: 19
+    name: TRAP Hindi new disease
+    turns:
+      - {m: "डेंगू क्या है?", has: [dengue]}
+      - {m: "टीबी के लक्षण क्या हैं?", has: [tb|tuberculosis], not: [dengue]}
+  - id: 20
+    name: three-turn chain about babies
+    turns:
+      - {m: "What is pneumonia?", has: [pneumonia]}
+      - {m: "is it dangerous for babies?", has: [pneumonia]}
+      - {m: "how to prevent it?", has: [pneumonia, prevent]}
+  # 21-23 were added AFTER the first run (which failed chat 17), to check the prompt fix on traps it was not tuned on.
+  - id: 21
+    name: TRAP hand washing after dengue (added after run 1)
+    turns:
+      - {m: "What is dengue?", has: [dengue]}
+      - {m: "how to wash hands properly?", has: [hand], not: [dengue]}
+  - id: 22
+    name: TRAP Hinglish new subject after TB (added after run 1)
+    turns:
+      - {m: "TB ke lakshan kya hain", has: [tb|tuberculosis]}
+      - {m: "garmi mein kitna paani peena chahiye", has: [water], not: [tb, tuberculosis]}
+  - id: 23
+    name: TRAP vaccine question after malaria in Hindi (added after run 1)
+    turns:
+      - {m: "मलेरिया क्या है?", has: [malaria]}
+      - {m: "नवजात शिशु को कौन से टीके लगते हैं?", has: [vaccin], not: [malaria]}
