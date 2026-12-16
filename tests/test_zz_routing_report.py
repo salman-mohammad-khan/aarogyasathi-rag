@@ -86,3 +86,25 @@ def test_report(no_model_check):
             if verifier.looks_like_claim(t)
             and verifier.verify_claim(t, plain=True, strict_remedy=True).get("matched_claim") != e["claim"]]
     warnings.warn(f"STORED {len(miss)} misses\n" + "\n".join(miss))
+
+
+def test_stored_rumours_old_against_new(no_model_check):
+    from tests import zz_old_verifier as old
+    from tests.test_factcheck_claims import _e5
+
+    old.use_embedder("e5", _e5.embed_queries)
+    stored = [(e, t) for e in kb.myths() for t in e["claim"].values()]
+    by_id = {e["id"]: e for e in kb.myths()}
+    stored += [(by_id[i], t) for i, ts in verifier._load_hinglish().items() if i in by_id for t in ts]
+    out = []
+    for plain in (True, False):
+        for e, t in stored:
+            got = []
+            for m in (old, verifier):
+                r = m.verify_claim(t, plain=plain, strict_remedy=plain)
+                ok = r.get("matched_claim") == e["claim"] or (not r.get("matched_claim") and r["verdict"] == "MYTH")
+                got.append(ok and (not plain or m.looks_like_claim(t)))
+            if got[0] != got[1]:
+                out.append(f"DIFF ;; plain={plain} ;; {'LOST' if got[0] else 'GAINED'} ;; {e['id']} ;; {t}")
+        out.append(f"DIFF ;; plain={plain} ;; checked {len(stored)}")
+    warnings.warn("OLDNEW\n" + "\n".join(out))
