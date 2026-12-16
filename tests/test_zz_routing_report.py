@@ -75,35 +75,14 @@ def route(msg):
     return m["intent"]
 
 
-FILLERS = {"kya", "karna", "karni", "karne", "karein", "karen", "kare", "kar", "chahiye", "chahie", "chaiye", "par", "pe",
-           "mein", "mai", "ke", "ka", "ki", "ko", "se", "hai", "hain", "ho", "hota", "jata", "ye", "yeh", "wo", "woh",
-           "bhi", "to", "toh", "aur", "ya", "liye", "ne"}
-FEW = {"kya", "karna", "chahiye", "chahie", "chaiye", "par"}
-
-
-def test_variants(no_model_check, monkeypatch):
-    full_set, real = set(verifier._STOPWORDS), verifier.verify_claim
-    base = full_set - FILLERS
-
-    def remedy_must_match(text, *args, **kwargs):
-        r = real(text, *args, **kwargs)
-        m = r.get("matched_claim")
-        if m and kwargs.get("plain") and verifier._remedy_keys(text):
-            if not verifier._remedy_keys(m.get("en", "") + " " + m.get("hi", "")):
-                return {"verdict": "UNVERIFIABLE", "claim": text}
-        return r
-
+def test_report(no_model_check):
     rows = [("battery-" + g, m) for g, _, m, _ in T] + [("holdout-info", m) for m in INFO] + \
            [("holdout-rumour", m) for m in RUMOUR]
+    warnings.warn("ROUTES\n" + "\n".join(f"{g} ;; {m} ;; {route(m)}" for g, m in rows))
     stored = [(e, t) for e in kb.myths() for t in e["claim"].values()]
     by_id = {e["id"]: e for e in kb.myths()}
     stored += [(by_id[i], t) for i, ts in verifier._load_hinglish().items() if i in by_id for t in ts]
-    for name, words, fn in [("A none", base, real), ("B full", full_set, real), ("C few", base | FEW, real),
-                            ("D none+remedy", base, remedy_must_match), ("E few+remedy", base | FEW, remedy_must_match)]:
-        monkeypatch.setattr(verifier, "_STOPWORDS", words)
-        monkeypatch.setattr(verifier, "verify_claim", fn)
-        lines = [f"{g} ;; {m} ;; {route(m)}" for g, m in rows]
-        own = sum((fn(t, plain=True, strict_remedy=True).get("matched_claim") == e["claim"]) for e, t in stored
-                  if verifier.looks_like_claim(t))
-        lines.append(f"STORED ;; {own} of {len(stored)} ;; matched to own entry")
-        warnings.warn(f"VARIANT {name}\n" + "\n".join(f"V{name[0]} ;; {line}" for line in lines))
+    miss = [f"MISS ;; {e['id']} ;; {t} ;; remedy={sorted(verifier._remedy_keys(t))}" for e, t in stored
+            if verifier.looks_like_claim(t)
+            and verifier.verify_claim(t, plain=True, strict_remedy=True).get("matched_claim") != e["claim"]]
+    warnings.warn(f"STORED {len(miss)} misses\n" + "\n".join(miss))

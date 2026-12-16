@@ -48,11 +48,6 @@ _STOPWORDS = {
     "कर", "करता", "करती", "करते", "है", "हैं", "का", "के", "की", "को", "और", "यह", "वह",
     "में", "पर", "नहीं", "होता", "होती", "होते", "जाता", "जाती", "जाते", "देता", "देती",
     "से", "सब", "लिए", "क्या", "कि",
-    # Romanised Hindi filler words. Without them "chot lagne par kya karna chahiye" shared "par" and "chahiye" with
-    # the snake-bite myth, and that was enough to answer it with the snake-bite warning (live test, 2026-12-16).
-    "kya", "karna", "karni", "karne", "karein", "karen", "kare", "kar", "chahiye", "chahie", "chaiye", "par", "pe",
-    "mein", "mai", "ke", "ka", "ki", "ko", "se", "hai", "hain", "ho", "hota", "jata", "ye", "yeh", "wo", "woh", "bhi",
-    "to", "toh", "aur", "ya", "liye", "ne",
 }
 
 DISEASE_CANONICAL = {
@@ -476,7 +471,9 @@ def verify_claim(text, lang="en", strict_remedy=False, allow_live=False, plain=F
     disease_conflict = bool(ck) and (not (ck & ek) if ek else _about_fever(entry, row_text))
     er_best = _entry_remedy_keys(entry, row_text)
     th = MATCH_THRESHOLDS[_embed_name]
-    remedy_conflict = bool(er_best) and not (rk & er_best) and (strict_remedy or best_sim < th["remedy_sure"])
+    # The myth must be about the same remedy as the claim: not a different one, and not none at all ("tulsi se corona
+    # theek hota hai" would otherwise be answered from the 5G myth, which only shares "corona").
+    remedy_conflict = bool(rk or er_best) and not (rk & er_best) and (strict_remedy or best_sim < th["remedy_sure"])
     claim_routes, entry_routes = _route_keys(claim), _entry_route_keys(entry, row_text)
     route_conflict = bool(claim_routes) and bool(entry_routes) and not (claim_routes & entry_routes)
 

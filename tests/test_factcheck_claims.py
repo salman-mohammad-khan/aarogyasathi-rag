@@ -163,15 +163,19 @@ def test_rumours_are_still_checked(claim):
     assert verifier.looks_like_claim(claim), claim
 
 
-def test_filler_words_do_not_count_as_shared_words():
-    snake = "saanp ke kaatne par munh se zeher choos lena chahiye"
-    assert verifier._content_overlap("chot lagne par kya karna chahiye", snake) == 0.0
-
-
-@pytest.mark.parametrize("claim", ["tulsi ke patte se corona theek hota hai", "tulsi leaves cure corona"])
-def test_a_corona_claim_does_not_get_the_fever_myth(claim):
-    r = verifier.verify_claim(claim)
-    assert "fever" not in (r.get("matched_claim") or {}).get("en", "").lower(), r.get("matched_claim")
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "tulsi ke patte se corona theek hota hai",  # was "half true" from the tulsi fever myth
+        "tulsi leaves cure corona",
+        "dast me paani band kar dena chahiye",  # must not take an unrelated myth's words
+        "peeliya me haldi nahi khani chahiye",  # must not take the turmeric and cancer myth
+    ],
+)
+@pytest.mark.parametrize("plain", [True, False])
+def test_an_unrelated_myth_does_not_answer(claim, plain):
+    r = verifier.verify_claim(claim, strict_remedy=plain, plain=plain)
+    assert r["verdict"] == "UNVERIFIABLE", (claim, (r.get("matched_claim") or {}).get("en"))
 
 
 @pytest.mark.parametrize("claim", ["tulsi ke patte har tarah ka bukhar theek kar dete hain",
