@@ -327,7 +327,7 @@ def _entry_route_keys(entry, row_text=""):
 
 
 _QUESTION_WORDS = re.compile(
-    r"\b(what|how long|how many|how much|how do|how can|how to|why|when|where|which|who|whom|kaise|kab|kaun|kaunsa|kaunsi|konsa|konsi|kaisa|kaisi|kaise|kahan|kitna|kitne|kitni|kyun|kyu|kyon|kya\s+kar\s+sak\w*)\b|"
+    r"\b(what|how long|how many|how much|how do|how can|how to|why|when|where|which|who|whom|kaise|kab|kaun|kaunsa|kaunsi|konsa|konsi|kaisa|kaisi|kahan|kitna|kitne|kitni|kyun|kyu|kyon|kya\s+kar\s+sak\w*)\b|"
     r"(क्या\s+क्या|क्या\s+कर\s+सक|कैसे|कैसा|कैसी|कहाँ|कहां|कब|कौन|कितना|कितने|कितनी|क्यों)",
     re.IGNORECASE,
 )
