@@ -48,6 +48,11 @@ _STOPWORDS = {
     "कर", "करता", "करती", "करते", "है", "हैं", "का", "के", "की", "को", "और", "यह", "वह",
     "में", "पर", "नहीं", "होता", "होती", "होते", "जाता", "जाती", "जाते", "देता", "देती",
     "से", "सब", "लिए", "क्या", "कि",
+    # Romanised Hindi filler words. Without them "chot lagne par kya karna chahiye" shared "par" and "chahiye" with
+    # the snake-bite myth, and that was enough to answer it with the snake-bite warning (live test, 2026-12-16).
+    "kya", "karna", "karni", "karne", "karein", "karen", "kare", "kar", "chahiye", "chahie", "chaiye", "par", "pe",
+    "mein", "mai", "ke", "ka", "ki", "ko", "se", "hai", "hain", "ho", "hota", "jata", "ye", "yeh", "wo", "woh", "bhi",
+    "to", "toh", "aur", "ya", "liye", "ne",
 }
 
 DISEASE_CANONICAL = {
@@ -132,6 +137,17 @@ CURE_TERMS = [
     "theek", "thik", "khatam", "khatm", "ilaj", "ilaaj", "jad se", "jar se", "dawa", "dawai",
     "इलाज", "ठीक", "जड़ से", "खत्म", "दवा"
 ]
+
+
+# A claim about a named disease must not take the verdict of a myth about fever in general: "tulsi se corona theek hota
+# hai" was answered "half true" from the "tulsi cures all fevers" myth (live test, 2026-12-16). Fever is not listed in
+# DISEASE_CANONICAL because it is a symptom: "dengue fever" must stay a claim about dengue only.
+_FEVER = re.compile(r"\bfevers?\b|\bbukha?ar\b|बुखार", re.IGNORECASE)
+
+
+def _about_fever(entry, row_text):
+    claim = entry.get("claim", {})
+    return bool(_FEVER.search(" ".join((claim.get("en", ""), claim.get("hi", ""), row_text))))
 
 
 def _disease_keys(s):
@@ -316,8 +332,8 @@ def _entry_route_keys(entry, row_text=""):
 
 
 _QUESTION_WORDS = re.compile(
-    r"\b(what|how long|how many|how much|how do|how can|how to|why|when|where|which|who|whom|kaise|kab|kaun|kitna|kitne|kitni|kyun|kyu|kyon)\b|"
-    r"(क्या\s+क्या|कैसे|कब|कौन|कितना|कितने|कितनी|क्यों)",
+    r"\b(what|how long|how many|how much|how do|how can|how to|why|when|where|which|who|whom|kaise|kab|kaun|kaunsa|kaunsi|konsa|konsi|kaisa|kaisi|kaise|kahan|kitna|kitne|kitni|kyun|kyu|kyon|kya\s+kar\s+sak\w*)\b|"
+    r"(क्या\s+क्या|क्या\s+कर\s+सक|कैसे|कैसा|कैसी|कहाँ|कहां|कब|कौन|कितना|कितने|कितनी|क्यों)",
     re.IGNORECASE,
 )
 _INFO_WORDS = re.compile(
@@ -325,18 +341,34 @@ _INFO_WORDS = re.compile(
     r"(लक्षण|इलाज|उपाय|बचाव|तरीका|जाँच)",
     re.IGNORECASE,
 )
+# "kya karna / kya khana chahiye", "क्या करें": asks what to do, so there is no claim to check. The verb must follow
+# "kya" directly (or after a word like "dhyan"), so "kya dast me paani band karna chahiye" is still checked as a claim.
+# What may follow the verb is listed because "kya khana khane ke baad nahana ..." is a yes/no question about eating.
+_WHAT_TO_DO = re.compile(
+    r"\bkya\s+(?:(?:kya|nahi|nahin|dhyan|upay|parhez|parhej)\s+)?"
+    r"(?:karna|karni|karein|karen|kare|karu|karun|karoon|khana|khaye|khayen|khayein|khaein|khaun|khaoon|khilana|"
+    r"khilaye|khilayein|dena|de|dein|den|du|doon|rakhna|rakhein|lena|le|lein|lagana|lagaye|lagayein|peena|pina|"
+    r"piye|piyein|pilana|pilaye)"
+    r"(?=\s*(?:[?,.!।]|$)|\s+(?:chahiye|chahie|chaiye|hai|hain|sahi|accha|achha|theek|thik|agar|jab)\b)|"
+    r"क्या\s+(?:(?:क्या|नहीं|ध्यान|उपाय|परहेज|परहेज़)\s+)?"
+    r"(?:करना|करनी|करें|करे|करूँ|करूं|खाना|खाएं|खाएँ|खाये|खिलाना|खिलाएं|खिलाएँ|देना|दें|दूँ|दूं|रखना|रखें|लेना|"
+    r"लें|लगाना|लगाएं|लगाएँ|पीना|पिएं|पिलाना|पिलाएं)"
+    r"(?=\s*(?:[?,.!।]|$)|\s+(?:चाहिए|चाहिये|है|हैं|सही|अच्छा|ठीक|अगर|जब))",
+    re.IGNORECASE,
+)
 _FIRST_PERSON_START = re.compile(r"^\s*(i |i'm |i am |my |mera |meri |mere |mujhe |main |मेरा |मेरी |मेरे |मुझे |मैं )", re.IGNORECASE)
 
 
 def looks_like_claim(text):
     """A statement, or a yes/no question, that could be a health claim (garlic cures dengue, kya lehsun se dengue
-    theek hota hai). Open questions (what, how many, kitne din) and first-person reports are not claims. Whether it
-    really is a known claim is decided by the curated myth match, which must be found before anything is answered."""
+    theek hota hai). Open questions (what, how many, kitne din, kya karna chahiye) and first-person reports are not
+    claims. Whether it really is a known claim is decided by the curated myth match, which must be found before
+    anything is answered."""
     t = (text or "").strip()
     words = t.split()
     if len(words) < 4 or len(words) > 45:
         return False
-    if _FIRST_PERSON_START.match(t) or _QUESTION_WORDS.search(t) or _INFO_WORDS.search(t):
+    if _FIRST_PERSON_START.match(t) or _QUESTION_WORDS.search(t) or _INFO_WORDS.search(t) or _WHAT_TO_DO.search(t):
         return False
     return True
 
@@ -404,6 +436,8 @@ def verify_claim(text, lang="en", strict_remedy=False, allow_live=False, plain=F
                     scores[i] += 0.15  # same disease boost
                 else:
                     scores[i] -= 0.30  # conflicting disease penalty
+            elif _about_fever(entry, row):
+                scores[i] -= 0.30  # the claim names a disease, the myth is only about fever
         if rk:
             er = _entry_remedy_keys(entry, row)
             if er:
@@ -439,7 +473,7 @@ def verify_claim(text, lang="en", strict_remedy=False, allow_live=False, plain=F
         _content_overlap(claim, row_text),
     )
     ek = _disease_keys(entry["claim"].get("en", "")) | _disease_keys(entry["claim"].get("hi", "")) | _disease_keys(row_text)
-    disease_conflict = bool(ck) and bool(ek) and not (ck & ek)
+    disease_conflict = bool(ck) and (not (ck & ek) if ek else _about_fever(entry, row_text))
     er_best = _entry_remedy_keys(entry, row_text)
     th = MATCH_THRESHOLDS[_embed_name]
     remedy_conflict = bool(er_best) and not (rk & er_best) and (strict_remedy or best_sim < th["remedy_sure"])
