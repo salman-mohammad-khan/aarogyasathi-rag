@@ -148,3 +148,16 @@ def test_model_failure_gives_try_again():
 
     ans = Answerer(FakeSearch(), RunnableLambda(broken)).answer("बुखार में क्या करें?")
     assert ans.status == "error" and ans.text == TRY_AGAIN["hi"]
+
+
+@pytest.mark.parametrize("marker", ["[NOT IN SOURCES]", "[NOT_IN_SOURCES]", "(NOT IN SOURCES)"])
+def test_a_line_the_model_marks_as_unsupported_is_dropped(marker):
+    ans = finish("q", "en", FOUND, f"Ripe papaya is safe [1].\n- Raw papaya causes contractions {marker}.\n- Eat fresh food [2].")
+    assert ans.status == "answered"
+    assert "SOURCES" not in ans.text and "contractions" not in ans.text
+    assert "Ripe papaya is safe [1]." in ans.text and "Eat fresh food [2]." in ans.text
+
+
+@pytest.mark.parametrize("reply", ["[NOT IN SOURCES]", "NOT IN SOURCES.", "NOT_IN_SOURCES - but generally rest [1]."])
+def test_a_reply_that_starts_with_the_marker_is_not_covered(reply):
+    assert finish("q", "en", FOUND, reply).status == "not_covered"

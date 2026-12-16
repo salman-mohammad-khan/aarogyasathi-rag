@@ -124,3 +124,62 @@ def test_a_different_spread_route_does_not_take_the_curated_verdict(claim):
 
 def test_the_same_route_still_matches():
     assert verifier.verify_claim("TB chhoone se ya bartan share karne se failta hai")["verdict"] == "MYTH"
+
+
+# 2026-12-16 live test: Hinglish "what should I do / eat / give" questions were answered with a stored rumour. They
+# share only filler words ("par", "chahiye") with the myth sentences, so they must go to the library instead.
+@pytest.mark.parametrize(
+    "question",
+    [
+        "chot lagne par kya karna chahiye",
+        "dast mein kya khana chahiye",
+        "bukhar aane par kya karna chahiye",
+        "ulti hone par kya karna chahiye",
+        "jal jane par kya karna chahiye",
+        "pregnancy me kya khana chahiye",
+        "tb ke mareez ko kya karna chahiye",
+        "dengue se bachne ke liye kya karna chahiye",
+        "kamzori lagne par kya khana chahiye",
+        "newborn ko pehle ghante me kya dena chahiye",
+        "गर्भावस्था में क्या खाना चाहिए",
+        "चोट लगने पर क्या करना चाहिए",
+    ],
+)
+def test_what_should_i_do_questions_are_not_rumours(question):
+    assert not verifier.looks_like_claim(question)
+    assert ask(question)["meta"].get("route") != "claim_detect", question
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "pregnancy me do logon jitna khana chahiye",
+        "kya dast me paani band karna chahiye",
+        "tulsi ke patte har tarah ka bukhar theek kar dete hain",
+        "गर्भावस्था में दो लोगों का खाना खाना चाहिए",
+    ],
+)
+def test_rumours_are_still_checked(claim):
+    assert verifier.looks_like_claim(claim), claim
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "tulsi ke patte se corona theek hota hai",  # was "half true" from the tulsi fever myth
+        "tulsi leaves cure corona",
+        "dast me paani band kar dena chahiye",  # must not take an unrelated myth's words
+        "peeliya me haldi nahi khani chahiye",  # must not take the turmeric and cancer myth
+    ],
+)
+@pytest.mark.parametrize("plain", [True, False])
+def test_an_unrelated_myth_does_not_answer(claim, plain):
+    r = verifier.verify_claim(claim, strict_remedy=plain, plain=plain)
+    assert r["verdict"] == "UNVERIFIABLE", (claim, (r.get("matched_claim") or {}).get("en"))
+
+
+@pytest.mark.parametrize("claim", ["tulsi ke patte har tarah ka bukhar theek kar dete hain",
+                                   "Tulsi leaves cure all fevers"])
+def test_the_fever_myth_still_matches_a_fever_claim(claim):
+    r = verifier.verify_claim(claim)
+    assert "fever" in (r.get("matched_claim") or {}).get("en", "").lower(), r

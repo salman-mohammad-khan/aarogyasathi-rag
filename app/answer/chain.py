@@ -11,6 +11,7 @@ The LCEL part is `build_chain`: each `|` passes a dict to the next step, and `Ru
 one key (search result, sources text, reply) without losing the others, so every intermediate value can be
 inspected in tests and in the evaluation.
 """
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -46,6 +47,10 @@ DOSE_NOTE = {
     "hinglish": "Kisi bhi dawai ki sahi matra umar aur wajan par depend karti hai. ASHA didi, PHC doctor ya "
                 "pharmacist se poochhein.",
 }
+
+# The "sources do not answer this" marker, also as the model sometimes writes it: "[NOT IN SOURCES]" after a line it
+# added from its own knowledge (live test, 2026-12-16, "can a pregnant woman eat papaya").
+_UNSUPPORTED = re.compile(r"[\[(]?" + NOT_IN_SOURCES.replace("_", "[ _]") + r"[\])]?")
 
 TRY_AGAIN = {
     "en": "Sorry, I could not answer just now. Please try again in a minute. In an emergency, call 108.",
@@ -106,7 +111,11 @@ def finish(question: str, lang: str, found, reply: str) -> Answer:
     chunks = found.chunks
     base = dict(question=question, language=lang, query=found.query, chunks=chunks, raw_reply=reply)
     text = reply.strip()
-    if not text or NOT_IN_SOURCES in text or not chunks:
+    if _UNSUPPORTED.match(text):
+        text = ""  # the whole reply says the sources do not answer
+    else:  # drop only the lines the model itself marked as unsupported
+        text = "\n".join(line for line in text.splitlines() if not _UNSUPPORTED.search(line)).strip()
+    if not text or not chunks:
         return Answer(text=NOT_COVERED[lang], status="not_covered", **base)
     if checks.leaks_prompt(text):
         return Answer(text=NOT_COVERED[lang], status="leaked", **base)

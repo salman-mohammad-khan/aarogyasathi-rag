@@ -814,3 +814,36 @@ same as S6 (the miss is still q10, rabies vaccine free: not in the library), 0 d
 
 Open points: Hindi answers sometimes have spelling slips (लक्छन, आऊर, सकथे), in first questions and follow-ups;
 seen before this fix too. The "dast" (diarrhoea) question that matched a snake-bite myth (Fix 2) waits for his review.
+
+## Questions answered with rumours (2026-12-16)
+
+A 47-message test of the live site found that Hinglish "what should I do / eat / give" questions were often answered
+with a stored rumour: "chot lagne par kya karna chahiye" (what to do for an injury) got the snake-bite warning. The
+rumour check took them for claims, and filler words ("par", "chahiye") were enough shared words to match one. It also
+found a corona claim answered "half true" from the tulsi-fever myth, and an answer showing "[NOT IN SOURCES]".
+
+Fix:
+- `looks_like_claim`: "kya karna / khana / dena ...", "क्या करें" and a few more question words (kaunsa, konsa,
+  kaisa, kahan, kya kar sakte) are open questions, not claims.
+- A matched myth must name the same remedy as the claim, and a claim about a named disease does not take a myth that
+  is only about fever.
+- Lines the model marks "NOT IN SOURCES" (with or without underscores) are dropped.
+
+Tried and rejected: ignoring Hinglish filler words when counting shared words. It created new wrong matches
+(diarrhoea and water answered from a breastfeeding myth, jaundice and turmeric from the turmeric-cancer myth).
+
+Measured with the real e5 model in CI, 86 messages (the 47 live ones and 39 new ones written before the change):
+
+| | old code | new code |
+|---|---|---|
+| Information questions answered with a rumour | 10/44 | 1/44 |
+| Emergencies | 4/4 | 4/4 |
+| Stored rumour sentences matched differently (192, plain and "fact check") | - | 0 |
+
+10 messages changed route and all 10 changes are fixes. The new messages were written before the change; the extra
+question words were added after seeing 3 of them fail. Still open: "dast me doodh pi sakte hain kya" (a yes/no
+question) gets the ORS reply.
+
+An AI "question or rumour?" step (Gemma 3 27B) was tried on 77 of these messages: 44/44 questions and 31/33 rumours
+sorted as intended, median 178 ms. Not adopted: it only decides whether to run the rumour check, not which myth
+matches, it adds a model call per message, and it fails when Bedrock is down.
